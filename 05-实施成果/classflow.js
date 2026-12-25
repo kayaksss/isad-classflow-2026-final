@@ -364,6 +364,190 @@
       toast("直接写入失败，已改为下载 JSON", "warn");
     });
   }
+  /* ---------------- 内置 .xlsx 读取（零依赖，替代缺失的 ../vendor/xlsx.full.min.js） ----------------
+     原先选课名单导入依赖外部 SheetJS 文件，但仓库里并没有 vendor/ 目录，选 .xlsx 必然「解析库加载失败」；
+     课堂名单 / 题库的上传按钮又只 accept 了 csv/txt，Excel 文件在系统对话框里根本选不中。
+     这里直接用浏览器原生能力解 .xlsx：ZIP 中央目录 → DecompressionStream("deflate-raw") → DOMParser 读 XML。
+     老浏览器若没有 DecompressionStream，会明确提示「另存为 CSV」，不再静默失败。 */
+  var CFXLSX = (function(){
+    function supported(){
+      return typeof DecompressionStream !== "undefined" && typeof Response !== "undefined" &&
+        typeof Blob !== "undefined" && typeof DOMParser !== "undefined";
+    }
+    function textOf(bytes){
+      if(typeof TextDecoder !== "undefined") return new TextDecoder("utf-8").decode(bytes);
+      var s = "";
+      for(var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+      return s;
+    }
+    function inflateRaw(bytes){
+      if(!supported()) return Promise.reject(new Error("当前浏览器不支持内置 Excel 解压，请把文件另存为 CSV 后再导入"));
+      var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      return new Response(stream).arrayBuffer().then(function(ab){ return new Uint8Array(ab); });
+    }
+    function listEntries(buf){
+      var u8 = new Uint8Array(buf), dv = new DataView(buf), eocd = -1;
+      var from = Math.max(0, u8.length - 65558);
+      for(var i = u8.length - 22; i >= from; i--){
+        if(u8[i] === 0x50 && u8[i + 1] === 0x4b && u8[i + 2] === 0x05 && u8[i + 3] === 0x06){ eocd = i; break; }
+      }
+      if(eocd < 0) throw new Error("不是有效的 .xlsx 文件（未找到 ZIP 目录）");
+      var count = dv.getUint16(eocd + 10, true), p = dv.getUint32(eocd + 16, true), list = [];
+      for(var n = 0; n < count && p + 46 <= u8.length; n++){
+        if(dv.getUint32(p, true) !== 0x02014b50) break;
+        var method = dv.getUint16(p + 10, true), comp = dv.getUint32(p + 20, true);
+        var nameLen = dv.getUint16(p + 28, true), extraLen = dv.getUint16(p + 30, true), cmtLen = dv.getUint16(p + 32, true);
+        var local = dv.getUint32(p + 42, true);
+        var name = textOf(u8.subarray(p + 46, p + 46 + nameLen));
+        var lnl = dv.getUint16(local + 26, true), lel = dv.getUint16(local + 28, true);
+        list.push({ name:name, method:method, size:comp, start:local + 30 + lnl + lel });
+        p += 46 + nameLen + extraLen + cmtLen;
+      }
+      return { u8:u8, list:list };
+    }
+    function readWanted(buf, wanted){
+      var z = listEntries(buf), out = {}, jobs = [];
+      z.list.forEach(function(it){
+        if(!wanted.test(it.name)) return;
+        var raw = z.u8.subarray(it.start, it.start + it.size);
+        if(it.method === 0){ out[it.name] = raw; return; }
+        if(it.method === 8){
+          jobs.push(inflateRaw(raw).then(function(data){ out[it.name] = data; }));
+        }
+      });
+      return Promise.all(jobs).then(function(){ return out; });
+    }
+    function parseXml(txt){ return new DOMParser().parseFromString(txt, "application/xml"); }
+    function textAll(node, tag){
+      var list = node.getElementsByTagName(tag), s = "";
+      for(var i = 0; i < list.length; i++) s += (list[i].textContent || "");
+      return s;
+    }
+    function sharedStrings(doc){
+      var sis = doc.getElementsByTagName("si"), out = [];
+      for(var i = 0; i < sis.length; i++) out.push(textAll(sis[i], "t"));
+      return out;
+    }
+    function pickSheet(files){
+      var target = "";
+      if(files["xl/workbook.xml"] && files["xl/_rels/workbook.xml.rels"]){
+        var wb = parseXml(textOf(files["xl/workbook.xml"]));
+        var rels = parseXml(textOf(files["xl/_rels/workbook.xml.rels"]));
+        var sheet = wb.getElementsByTagName("sheet")[0];
+        if(sheet){
+          var rid = sheet.getAttribute("r:id") ||
+            sheet.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") || "";
+          var list = rels.getElementsByTagName("Relationship");
+          for(var i = 0; i < list.length; i++){
+            if(list[i].getAttribute("Id") === rid){
+              target = String(list[i].getAttribute("Target") || "");
+              if(target.charAt(0) === "/") target = target.slice(1);
+              else if(target.indexOf("xl/") !== 0) target = "xl/" + target;
+            }
+          }
+        }
+      }
+      if(!target || !files[target]){
+        var cands = Object.keys(files).filter(function(n){ return /^xl\/worksheets\/sheet\d+\.xml$/i.test(n); }).sort();
+        target = cands[0] || "";
+      }
+      return target;
+    }
+    function colIndex(ref){
+      var m = /^([A-Z]+)/i.exec(String(ref || ""));
+      if(!m) return -1;
+      var s = m[1].toUpperCase(), n = 0;
+      for(var i = 0; i < s.length; i++) n = n * 26 + (s.charCodeAt(i) - 64);
+      return n - 1;
+    }
+    function parseSheet(doc, ss){
+      var rowsEl = doc.getElementsByTagName("row"), rows = [];
+      for(var r = 0; r < rowsEl.length; r++){
+        var rowEl = rowsEl[r];
+        var rNum = parseInt(rowEl.getAttribute("r") || "", 10);
+        var ri = rNum > 0 ? rNum - 1 : rows.length;
+        var cells = rowEl.getElementsByTagName("c"), row = [], next = 0;
+        for(var c = 0; c < cells.length; c++){
+          var cell = cells[c], ci = colIndex(cell.getAttribute("r"));
+          if(ci < 0) ci = next;
+          next = ci + 1;
+          var t = cell.getAttribute("t") || "", val = "";
+          if(t === "inlineStr"){
+            var isEl = cell.getElementsByTagName("is")[0];
+            val = isEl ? textAll(isEl, "t") : textAll(cell, "t");
+          } else {
+            var vEl = cell.getElementsByTagName("v")[0], raw = vEl ? (vEl.textContent || "") : "";
+            if(t === "s") val = ss[parseInt(raw, 10)] || "";
+            else if(t === "b") val = raw === "1" ? "TRUE" : "FALSE";
+            else val = raw;
+          }
+          while(row.length < ci) row.push("");
+          row[ci] = String(val == null ? "" : val);
+        }
+        rows[ri] = row;
+      }
+      while(rows.length && !rows[rows.length - 1]) rows.pop();
+      var out = [];
+      for(var k = 0; k < rows.length; k++) out.push(rows[k] || []);
+      return out;
+    }
+    function toRows(buf){
+      try {
+        return readWanted(buf, /^xl\/(sharedStrings\.xml|workbook\.xml|_rels\/workbook\.xml\.rels|worksheets\/sheet\d+\.xml)$/i)
+          .then(function(files){
+            var names = Object.keys(files);
+            if(!names.length) throw new Error("未在 .xlsx 中找到工作表（可能不是 Excel 2007+ 工作簿）");
+            var ss = files["xl/sharedStrings.xml"] ? sharedStrings(parseXml(textOf(files["xl/sharedStrings.xml"]))) : [];
+            var path = pickSheet(files);
+            if(!path) throw new Error("工作簿中没有可读的工作表");
+            return parseSheet(parseXml(textOf(files[path])), ss);
+          });
+      } catch(e){ return Promise.reject(e); }
+    }
+    function toDelimited(rows, sep){
+      var d = sep == null ? "," : String(sep);
+      return (rows || []).filter(function(r){
+        return !!r && r.some(function(c){ return String(c == null ? "" : c).trim() !== ""; });
+      }).map(function(r){
+        return r.map(function(c){
+          var s = String(c == null ? "" : c).replace(/[\r\n]+/g, " ").trim();
+          if(d === "\t") s = s.replace(/\t+/g, " ");
+          if(d === "," && /[",]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+          return s;
+        }).join(d);
+      }).join("\n");
+    }
+    function toCsv(rows){ return toDelimited(rows, ","); }
+    function readAsText(file, sep){
+      var name = String(file && file.name || "").toLowerCase();
+      if(/\.xls$/.test(name)){
+        return Promise.reject(new Error("旧版 .xls 是二进制格式，浏览器无法直接解析；请在 Excel 里「另存为 .xlsx 或 CSV」后再导入"));
+      }
+      if(/\.(xlsx|xlsm)$/.test(name)){
+        if(!supported()) return Promise.reject(new Error("当前浏览器不支持内置 Excel 解压，请把文件另存为 CSV 后再导入"));
+        return new Promise(function(resolve, reject){
+          var fr = new FileReader();
+          fr.onload = function(){
+            toRows(fr.result).then(function(rows){
+              var txt = toDelimited(rows, sep == null ? "," : sep);
+              if(!txt.trim()) reject(new Error("工作表为空，没有读到内容"));
+              else resolve(txt);
+            }, reject);
+          };
+          fr.onerror = function(){ reject(new Error("文件读取失败")); };
+          fr.readAsArrayBuffer(file);
+        });
+      }
+      return new Promise(function(resolve, reject){
+        var fr = new FileReader();
+        fr.onload = function(){ resolve(String(fr.result || "")); };
+        fr.onerror = function(){ reject(new Error("文件读取失败")); };
+        fr.readAsText(file, "utf-8");
+      });
+    }
+    return { supported:supported, toRows:toRows, toCsv:toCsv, toDelimited:toDelimited, readAsText:readAsText };
+  })();
+  if(typeof window !== "undefined") window.CFXLSX = CFXLSX;
   function loadXlsxLib(){
     if(window.XLSX) return Promise.resolve(window.XLSX);
     if(state.xlsxPromise) return state.xlsxPromise;
@@ -658,7 +842,7 @@
   /* ---------------- 导入名单 ---------------- */
   function openImport(){
     var body =
-      '<p class="cf-sub">支持 Excel 复制粘贴（制表符分隔）、<b>.xls / .xlsx</b> 工作簿、CSV / TSV / TXT / JSON 文件；首行可以是表头。导入后生成 <code>选课名单.json</code>。</p>' +
+      '<p class="cf-sub">支持 Excel 复制粘贴（制表符分隔）、<b>.xlsx</b> 工作簿（旧版 .xls 请先另存为 .xlsx 或 CSV）、CSV / TSV / TXT / JSON 文件；首行可以是表头。导入后生成 <code>选课名单.json</code>。</p>' +
       '<label class="cf-field"><span>粘贴名单</span><textarea id="cfInput" rows="8" spellcheck="false" placeholder="序号,学号,姓名,专业&#10;1,2503408001,张三,信息资源管理&#10;2,2503408002,李四,图书馆学"></textarea></label>' +
       '<label class="cf-field"><span>或选择文件（.xls / .xlsx / .csv / .tsv / .txt / .json）</span><input type="file" id="cfFile" accept=".xls,.xlsx,.csv,.tsv,.txt,.json,text/csv,application/json,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>' +
       '<p class="cf-sub" id="cfRepoState"></p>' +
@@ -676,17 +860,23 @@
       if(!file) return;
       var name = file.name.toLowerCase();
       var reader = new FileReader();
-      if(/\.(xls|xlsx)$/.test(name)){
+      if(/\.(xls|xlsx|xlsm)$/.test(name)){
+        if(/\.xls$/.test(name)){
+          toast("旧版 .xls 是二进制格式，浏览器无法直接解析；请在 Excel 里「另存为 .xlsx 或 CSV」后再导入", "warn");
+          return;
+        }
+        if(!CFXLSX.supported()){
+          toast("当前浏览器不支持内置 Excel 解析，请把文件另存为 CSV 后再导入", "warn");
+          return;
+        }
         reader.onload = function(){
-          loadXlsxLib().then(function(XLSX){
-            var wb = XLSX.read(new Uint8Array(reader.result), {type:"array"});
-            var sheet = wb.SheetNames[0];
-            if(!sheet) throw new Error("工作簿中没有工作表");
-            var csv = XLSX.utils.sheet_to_csv(wb.Sheets[sheet], {blankrows:false});
+          CFXLSX.toRows(reader.result).then(function(rows){
+            var csv = CFXLSX.toCsv(rows);
+            if(!csv.trim()) throw new Error("工作表为空");
             byId("cfInput").value = csv;
-            toast("已读取工作表“" + sheet + "”，请点击“解析并预览”");
+            toast("已读取 Excel 工作表（" + rows.length + " 行），请点击“解析并预览”");
           }).catch(function(err){
-            toast("Excel 读取失败：" + err.message + "；可另存为 CSV 后导入", "warn");
+            toast("Excel 读取失败：" + (err && err.message ? err.message : "格式不支持") + "；可另存为 CSV 后导入", "warn");
           });
         };
         reader.onerror = function(){ toast("文件读取失败", "warn"); };
