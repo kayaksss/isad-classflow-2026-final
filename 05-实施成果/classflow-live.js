@@ -832,11 +832,24 @@
     if(!needRole("teacher", "导入题库")) return false;
     var text = val("isdBankText"), f = el("isdBankFile");
     if(!text && f && f.files && f.files[0]){
+      var file = f.files[0];
+      toast("正在读取题库文件…");
+      var done = function(txt){
+        try { f.value = ""; } catch(e){}
+        importBankFromText(txt);
+      };
+      /* 统一走 CFXLSX.readAsText：.xlsx 解出工作表后每列以 | 连接（与题库文本模板同构），.csv/.txt/.json 直读 */
+      if(window.CFXLSX && window.CFXLSX.readAsText){
+        window.CFXLSX.readAsText(file, "|").then(done, function(err){
+          toast((err && err.message ? err.message : "文件读取失败") + "；也可直接把内容粘贴到文本框", "warn");
+        });
+        return true;
+      }
       try {
         var reader = new FileReader();
-        reader.onload = function(){ importBankFromText(String(reader.result || "")); };
-        reader.readAsText(f.files[0], "utf-8");
-        toast("正在读取题库文件…");
+        reader.onload = function(){ done(String(reader.result || "")); };
+        reader.onerror = function(){ toast("文件读取失败，请改用粘贴文本", "warn"); };
+        reader.readAsText(file, "utf-8");
         return true;
       } catch(e){ toast("文件读取失败，请改用粘贴文本", "warn"); return false; }
     }
@@ -899,12 +912,12 @@
       '<button type="button" onclick="ISADLive.regenerateAIBank()">AI 重新依教材生成</button></div>' +
       '<h4 class="isd-sub-title">AI 教材题库预览（前 6 题，含简答与选择）</h4>' +
       '<div class="isd-bank-pick">' + aiPreview + '</div>' +
-      '<h4 class="isd-sub-title">教师上传题库（粘贴文本 / CSV / TXT / JSON）</h4>' +
+      '<h4 class="isd-sub-title">教师上传题库（粘贴文本 / Excel / CSV / TXT / JSON）</h4>' +
       '<div class="isd-roster-import"><b>格式：题型|教材章节|题干|选项(用 ; 分隔)|正确答案序号或参考答案|解析</b>' +
       '<p>题型须写「选择题」或「简答题」，章节须为 1–9；选择题答案填 1–4 序号，简答题第 5 列可填参考答案，选项列留空。也支持 JSON 数组（字段：type/chapter/stem/options/answer/exp）。</p>' +
       '<pre class="isd-bank-tpl">' + esc(BANK_TEMPLATE.split("\n").slice(1).join("\n")) + '</pre>' +
       '<textarea id="isdBankText" placeholder="按上方格式粘贴题目，每行一题…"></textarea>' +
-      '<div class="acts"><label class="isd-file-btn">选择 CSV/TXT/JSON 文件<input type="file" id="isdBankFile" accept=".csv,.txt,.json"></label>' +
+      '<div class="acts"><label class="isd-file-btn">选择 Excel / CSV / TXT / JSON 文件<input type="file" id="isdBankFile" accept=".xlsx,.xls,.csv,.txt,.json,text/csv,application/json,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>' +
       '<button type="button" onclick="ISADLive.importBank()">导入到教师题库</button>' +
       '<button type="button" class="ghost" onclick="ISADLive.downloadBankTemplate()">下载模板</button>' +
       '<button type="button" class="ghost" onclick="ISADLive.clearTeacherBank()">清空教师题库</button></div>' +
