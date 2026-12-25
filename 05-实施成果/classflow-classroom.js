@@ -972,10 +972,10 @@
         '<div class="isd-stat-row"><span>正常 <b>' + st.normal + '</b></span><span>请假 <b>' + st.leave +
         '</b></span><span>缺勤 <b>' + st.absent + '</b></span><span>已签到 <b>' + st.signed + '</b></span></div>' +
         signBlock + outBlock + attBlock + devBlock +
-        '<div class="isd-roster-import"><b>① 学期开始前导入课程名单（CSV / TXT）</b>' +
-        '<p>支持「学号,姓名,专业」或「序号,学号,姓名,专业」，可直接粘贴或上传文件。<b>导入会覆盖本班名单</b>：学生进入班级时填写的学号与姓名必须与名单完全一致；被移出名单的已登录学生会同步失效。</p>' +
+        '<div class="isd-roster-import"><b>① 学期开始前导入课程名单（Excel / CSV / TXT）</b>' +
+        '<p>支持「学号,姓名,专业」或「序号,学号,姓名,专业」，可直接粘贴或上传 .xlsx / .csv / .txt（旧版 .xls 请先另存为 .xlsx 或 CSV）。<b>导入会覆盖本班名单</b>：学生进入班级时填写的学号与姓名必须与名单完全一致；被移出名单的已登录学生会同步失效。</p>' +
         '<textarea id="isdRosterText" placeholder="示例：&#10;序号,学号,姓名,专业&#10;1,2503408001,张三,信息资源管理&#10;2,2503408002,李四,图书馆学"></textarea>' +
-        '<div class="acts"><label class="isd-file-btn">选择 CSV/TXT 文件<input type="file" id="isdRosterFile" accept=".csv,.txt"></label>' +
+        '<div class="acts"><label class="isd-file-btn">选择 Excel / CSV / TXT 文件<input type="file" id="isdRosterFile" accept=".xlsx,.xls,.csv,.txt,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>' +
         '<button type="button" onclick="ISADClassroom.importClassRoster()">导入并覆盖本班名单</button>' +
         '<button type="button" class="ghost" onclick="ISADClassroom.loadDemoRoster()">装载演示名单</button></div></div>' +
         '<p class="isd-map-key">③ 课前请假 / 出勤修改：点击<b>学生姓名</b>快速切换「请假 / 正常」，右侧按钮可标记缺勤；<b>未赶上签到窗口的同学线下找老师后，点该行「补签」即可修改出勤</b>；所有变更同步到出勤总览、课堂点名与入仓补丁。</p>' +
@@ -1628,19 +1628,46 @@
   }
 
   /* ---------- 课程名单导入：粘贴 CSV / 上传 CSV·TXT ---------- */
+  /* 名单 / 题库文件读取：.xlsx 交给内置 CFXLSX 解出工作表文本（按 sep 拼列），.csv/.txt 直读；
+     旧版 .xls 或过老浏览器会收到明确原因（另存为 .xlsx/CSV），不再出现“选中文件却什么都没发生”。 */
+  function readTextFile(file, sep, cb){
+    if(window.CFXLSX && window.CFXLSX.readAsText){
+      window.CFXLSX.readAsText(file, sep).then(cb, function(err){
+        toast(err && err.message ? err.message : "文件读取失败，请改用粘贴文本", "warn");
+      });
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function(){ cb(String(reader.result || "")); };
+    reader.onerror = function(){ toast("文件读取失败，请改用粘贴文本", "warn"); };
+    reader.readAsText(file, "utf-8");
+  }
   function parseRosterText(text){
     var lines = String(text || "").split(/\r?\n/), out = [], seen = {};
+    var col = { sid:-1, name:-1, major:-1 };   /* 表头里若有「学号/姓名/专业」，按列名定位，列顺序随意 */
     for(var i=0;i<lines.length;i++){
       var line = String(lines[i] || "").trim();
-      if(!line || (line.indexOf("学号") > -1 && line.indexOf("姓名") > -1)) continue;
+      if(!line) continue;
       var p = line.split(/[,，\t;；]/).map(function(x){ return String(x || "").trim(); });
+      if(col.sid < 0 && /学号|学\s*号|student|sid/i.test(line) && /姓名|名字|name/i.test(line)){
+        for(var k=0;k<p.length;k++){
+          if(col.sid < 0 && /学号|学\s*号|student|sid/i.test(p[k])) col.sid = k;
+          if(col.name < 0 && /姓名|名字|name/i.test(p[k])) col.name = k;
+          if(col.major < 0 && /专业|院系|major/i.test(p[k])) col.major = k;
+        }
+        continue;
+      }
+      if(line.indexOf("学号") > -1 && line.indexOf("姓名") > -1) continue;
       var sid = "", nm = "", major = "未填写";
-      if(p.length >= 4 && /^\d+$/.test(p[0]) && /^\d{6,12}$/.test(p[1])){
+      if(col.sid > -1 && col.name > -1 && p.length > Math.max(col.sid, col.name)){
+        sid = p[col.sid]; nm = p[col.name];
+        if(col.major > -1 && p[col.major]) major = p[col.major];
+      } else if(p.length >= 4 && /^\d+$/.test(p[0]) && /^\d{6,12}$/.test(p[1])){
         sid = p[1]; nm = p[2]; major = p[3] || "未填写";
       } else if(p.length >= 2 && /^\d{6,12}$/.test(p[0])){
         sid = p[0]; nm = p[1]; major = p[2] || "未填写";
       }
-      if(sid && nm && !seen[sid]){ seen[sid] = 1; out.push({ sid:sid, name:nm, major:major }); }
+      if(/^\d{6,12}$/.test(sid) && nm && !seen[sid]){ seen[sid] = 1; out.push({ sid:sid, name:nm, major:major }); }
     }
     return out;
   }
@@ -1714,17 +1741,16 @@
     var text = val("isdRosterText");
     var f = el("isdRosterFile");
     if(!text && f && f.files && f.files[0]){
+      var file = f.files[0];
       toast("正在读取名单文件…");
-      try {
-        var reader = new FileReader();
-        reader.onload = function(){
-          var rows = parseRosterText(reader.result);
-          var n = mergeMembers(rows, "teacher");
-          toast(n ? ("已读取名单 " + n + " 人，并覆盖为本班课程名单") : "未识别到有效名单行（需含学号与姓名）", n ? "" : "warn");
-        };
-        reader.readAsText(f.files[0], "utf-8");
-        return true;
-      } catch(e){ toast("文件读取失败，请改用粘贴 CSV 文本", "warn"); return false; }
+      /* 统一走 CFXLSX.readAsText：.xlsx 先解工作表再按制表符输出，.csv/.txt 直读；旧版 .xls 给出明确指引 */
+      readTextFile(file, "\t", function(txt){
+        try { f.value = ""; } catch(e){}
+        var rows = parseRosterText(txt);
+        var n = mergeMembers(rows, "teacher");
+        toast(n ? ("已读取名单 " + n + " 人，并覆盖为本班课程名单") : "未识别到有效名单行（需含学号与姓名）", n ? "" : "warn");
+      });
+      return true;
     }
     var list = parseRosterText(text);
     if(!list.length){ toast("请先粘贴名单或选择 CSV/TXT 文件，格式：学号,姓名,专业", "warn"); return false; }
