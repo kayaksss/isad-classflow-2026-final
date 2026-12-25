@@ -1,0 +1,433 @@
+/* ===========================================================
+   ClassFlow v1.2 · 学生中心课堂增强层
+   身份入口 / 举手 / 高能提问 / AI 助学 / 随堂闯关 / 数据入仓
+   只追加样式，不修改教材与 ClassFlow 原有脚本
+   =========================================================== */
+
+/* ---------- 身份入口 ---------- */
+.isd-auth{position:fixed;inset:0;z-index:9990;display:flex;align-items:center;justify-content:center;
+  padding:20px;background:rgba(74,75,71,.46);backdrop-filter:blur(6px)}
+.isd-auth[hidden]{display:none!important}
+.isd-auth-card{width:min(760px,100%);max-height:92vh;overflow:auto;background:var(--card,#FCFAF7);
+  border:1px solid var(--line,#E0DAD0);border-radius:26px;box-shadow:0 30px 80px rgba(74,70,62,.32);
+  padding:28px 30px 26px;font-family:inherit}
+.isd-auth-kicker{display:inline-block;font-size:13px;letter-spacing:2px;color:#8A6F4E;
+  background:rgba(191,165,112,.18);border:1px solid rgba(191,165,112,.45);border-radius:999px;padding:5px 14px}
+.isd-auth-card h2{font-size:30px;color:var(--dark,#4A4B47);margin:14px 0 6px;line-height:1.4}
+.isd-auth-card>p{font-size:16px;color:#6C6A63;margin:0 0 18px;line-height:1.8}
+.isd-roles{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}
+.isd-role{border:2px solid var(--line,#E0DAD0);border-radius:18px;background:var(--light,#F1EEE8);
+  padding:16px 18px;text-align:left;cursor:pointer;transition:transform .18s,border-color .18s,background .18s;
+  font-family:inherit;color:var(--ink,#4E4C47)}
+.isd-role:hover{transform:translateY(-3px);border-color:var(--teal,#6E878E)}
+.isd-role.on{border-color:var(--teal,#6E878E);background:rgba(110,135,142,.14)}
+.isd-role b{display:block;font-size:19px;margin-bottom:5px;color:var(--dark,#4A4B47)}
+.isd-role span{font-size:14px;line-height:1.6;color:#6C6A63}
+.isd-auth-fields{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+.isd-auth-fields label,.isd-auth-wide{display:block;font-size:14px;font-weight:700;color:#5A7578}
+.isd-auth-fields input,.isd-auth-fields select,.isd-auth-wide input{width:100%;margin-top:6px;
+  border:1px solid var(--line,#E0DAD0);border-radius:10px;padding:10px 12px;font:inherit;font-size:15px;
+  background:var(--card,#FCFAF7);color:var(--ink,#4E4C47)}
+.isd-auth-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.isd-auth-actions button{border:0;border-radius:12px;padding:11px 22px;font:inherit;font-size:16px;font-weight:700;
+  cursor:pointer;background:var(--teal,#6E878E);color:#fff;transition:transform .16s,filter .16s}
+.isd-auth-actions button:hover{transform:translateY(-2px);filter:brightness(1.06)}
+.isd-auth-actions button.ghost{background:transparent;color:#5A7578;border:1px solid var(--line,#E0DAD0)}
+.isd-auth-note{margin:12px 0 0;font-size:13.5px;line-height:1.7;color:#7A6738;
+  background:rgba(191,165,112,.14);border-left:4px solid var(--gold,#BFA570);border-radius:10px;padding:10px 14px}
+
+/* ---------- 顶栏身份与字号 ---------- */
+.isd-topbar-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.isd-chip{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.38);color:#fff;
+  border-radius:999px;padding:5px 12px;font-size:13px;font-weight:700;white-space:nowrap;cursor:default}
+.isd-chip.teacher{background:rgba(191,165,112,.32)}
+.isd-font{display:inline-flex;align-items:center;gap:2px;background:rgba(255,255,255,.14);
+  border-radius:999px;padding:3px}
+.isd-font button{border:0;background:transparent;color:#fff;font-size:13px;font-weight:700;
+  width:28px;height:28px;border-radius:50%;cursor:pointer;font-family:inherit}
+.isd-font button.on{background:#fff;color:#5A7578}
+
+/* ---------- 左下学习工具坞 ---------- */
+.isd-dock{position:fixed;left:18px;bottom:86px;z-index:9350;display:flex;flex-direction:column;
+  align-items:flex-start;gap:8px;font-family:inherit}
+.isd-dock-main{border:0;border-radius:999px;padding:12px 18px;background:linear-gradient(135deg,#8FAFA6,#C9968F);
+  color:#fff;font:inherit;font-size:16px;font-weight:700;cursor:pointer;box-shadow:0 12px 28px rgba(80,76,68,.24);
+  transition:transform .18s,box-shadow .18s}
+.isd-dock-main:hover{transform:translateY(-2px);box-shadow:0 16px 32px rgba(80,76,68,.3)}
+.isd-dock-items{display:flex;flex-direction:column;gap:6px;background:var(--card,#FCFAF7);
+  border:1px solid var(--line,#E0DAD0);border-radius:18px;padding:8px;box-shadow:0 12px 30px rgba(74,70,62,.18)}
+.isd-dock-items[hidden]{display:none!important}
+.isd-dock-btn{display:flex;align-items:center;gap:9px;border:0;background:transparent;border-radius:12px;
+  padding:9px 13px;min-width:132px;text-align:left;font:inherit;font-size:14.5px;font-weight:600;
+  color:var(--dark,#4A4B47);cursor:pointer;transition:background .15s,transform .15s}
+.isd-dock-btn:hover{background:var(--light,#F1EEE8);transform:translateX(3px)}
+.isd-dock-btn i{font-style:normal;display:inline-flex;align-items:center;justify-content:center;
+  width:24px;height:24px;border-radius:8px;background:rgba(143,175,166,.2);color:#5A7578;font-size:13px}
+.isd-dock-btn.alert i{background:rgba(201,150,143,.24);color:#8A655F}
+
+/* ---------- 通用浮层 ---------- */
+.isd-panel{position:fixed;left:18px;bottom:146px;width:min(390px,calc(100vw - 36px));max-height:62vh;
+  display:flex;flex-direction:column;background:var(--card,#FCFAF7);border:1px solid var(--line,#E0DAD0);
+  border-radius:20px;box-shadow:0 20px 54px rgba(74,70,62,.26);z-index:9989;overflow:hidden;font-family:inherit}
+/* 说明：快捷栏 sticky 层级 9400，曾盖住宽面板右上角关闭按钮；面板层级提到 9989（仍低于身份遮罩 9990 与弹窗 10020） */
+.isd-panel[hidden]{display:none!important}
+.isd-panel.wide{width:min(720px,calc(100vw - 36px))}
+.isd-head{display:flex;align-items:center;gap:10px;padding:14px 18px;background:linear-gradient(135deg,#6E878E,#93ACA9);
+  color:#fff;flex:none}
+.isd-head b{font-size:17px;flex:1}
+.isd-head button{border:0;background:rgba(255,255,255,.2);color:#fff;width:28px;height:28px;
+  border-radius:50%;font-size:18px;line-height:1;cursor:pointer}
+.isd-body{padding:16px 18px;overflow:auto;font-size:15px;line-height:1.75}
+
+/* ---------- AI 助学 ---------- */
+.isd-ai-log{flex:1;min-height:180px;max-height:46vh;overflow:auto;background:var(--light,#F1EEE8);
+  border-radius:14px;padding:12px;margin-bottom:10px}
+.isd-msg{margin:0 0 10px;padding:10px 12px;border-radius:12px;font-size:14.5px;line-height:1.7;
+  background:var(--card,#FCFAF7);border:1px solid var(--line,#E0DAD0)}
+.isd-msg.me{background:rgba(110,135,142,.16);border-color:rgba(110,135,142,.35)}
+.isd-msg.ai{background:rgba(201,150,143,.12);border-color:rgba(201,150,143,.35)}
+.isd-msg .who{display:block;font-size:12px;font-weight:700;color:#8A6F4E;margin-bottom:3px}
+.isd-msg a{color:#5A7578;font-weight:700}
+.isd-ai-quick{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.isd-ai-quick button{border:1px solid var(--line,#E0DAD0);background:var(--card,#FCFAF7);color:#5A7578;
+  border-radius:999px;padding:5px 11px;font:inherit;font-size:12.5px;cursor:pointer}
+.isd-ai-quick button:hover{border-color:var(--teal,#6E878E)}
+.isd-ai-input{display:flex;gap:8px}
+.isd-ai-input input{flex:1;min-width:0;border:1px solid var(--line,#E0DAD0);border-radius:10px;
+  padding:9px 11px;font:inherit;font-size:14.5px;background:var(--card,#FCFAF7);color:var(--ink,#4E4C47)}
+.isd-ai-input button{border:0;border-radius:10px;background:var(--teal,#6E878E);color:#fff;
+  padding:0 16px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.isd-ai-foot{font-size:12px;color:#7A6738;margin:8px 0 0}
+
+/* ---------- 学习地图 / 目录 ---------- */
+.isd-map-stage{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+.isd-map-col{background:var(--light,#F1EEE8);border:1px solid var(--line,#E0DAD0);border-radius:14px;padding:10px}
+.isd-map-col h4{margin:0 0 8px;font-size:14.5px;color:#5A7578}
+.isd-map-col a{display:block;font-size:13.5px;color:var(--ink,#4E4C47);padding:5px 6px;border-radius:8px;
+  text-decoration:none;line-height:1.5}
+.isd-map-col a:hover{background:rgba(143,175,166,.2)}
+.isd-map-col small{display:block;font-size:11.5px;color:#87827A}
+.isd-map-key{margin:0 0 10px;padding:10px 12px;border-left:4px solid var(--gold,#BFA570);
+  background:rgba(191,165,112,.12);border-radius:10px;font-size:13.5px;color:#7A6738}
+
+/* ---------- 随堂闯关 ---------- */
+.isd-quiz-q{font-size:16px;font-weight:700;color:var(--dark,#4A4B47);margin:4px 0 12px;line-height:1.6}
+.isd-quiz-opt{display:block;width:100%;text-align:left;margin:7px 0;padding:10px 12px;border:1px solid var(--line,#E0DAD0);
+  border-radius:11px;background:var(--card,#FCFAF7);font:inherit;font-size:14.5px;color:var(--ink,#4E4C47);cursor:pointer;
+  transition:border-color .15s,background .15s}
+.isd-quiz-opt:hover{border-color:var(--teal,#6E878E)}
+.isd-quiz-opt.right{border-color:#7E9A80;background:rgba(126,154,128,.18)}
+.isd-quiz-opt.wrong{border-color:#B47970;background:rgba(180,121,112,.16)}
+.isd-quiz-exp{font-size:13.5px;line-height:1.7;color:#5A7578;background:var(--light,#F1EEE8);
+  border-radius:10px;padding:10px 12px;margin-top:10px}
+.isd-quiz-score{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.isd-quiz-score span{background:rgba(143,175,166,.18);border:1px solid rgba(143,175,166,.4);
+  border-radius:999px;padding:5px 12px;font-size:13px;color:#5A7578;font-weight:700}
+
+/* ---------- 举手与提问 ---------- */
+.isd-list{display:flex;flex-direction:column;gap:8px}
+.isd-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line,#E0DAD0);
+  border-radius:12px;background:var(--card,#FCFAF7);font-size:14px}
+.isd-item .who{font-weight:700;color:#5A7578;white-space:nowrap}
+.isd-item .txt{flex:1;min-width:0;word-break:break-word}
+.isd-item .time{font-size:11.5px;color:#87827A;white-space:nowrap}
+.isd-item.done{opacity:.58}
+.isd-item button{border:1px solid var(--line,#E0DAD0);background:var(--light,#F1EEE8);color:#5A7578;
+  border-radius:8px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
+.isd-empty{text-align:center;color:#87827A;padding:22px 8px;font-size:14px}
+.isd-ask-form{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.isd-ask-form textarea{width:100%;min-height:84px;resize:vertical;border:1px solid var(--line,#E0DAD0);
+  border-radius:10px;padding:9px 11px;font:inherit;font-size:14.5px;background:var(--card,#FCFAF7);color:var(--ink,#4E4C47)}
+.isd-ask-form button{align-self:flex-end;border:0;border-radius:10px;background:var(--teal,#6E878E);
+  color:#fff;padding:8px 16px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+
+/* 高能提问墙：借鉴直播弹幕的上墙感，但不遮挡正文 */
+.isd-qwall{display:flex;flex-direction:column;gap:10px}
+.isd-hot{position:relative;border:1px solid rgba(201,150,143,.55);border-left:5px solid #C9968F;
+  border-radius:14px;padding:12px 14px;background:linear-gradient(120deg,rgba(201,150,143,.13),rgba(191,165,112,.10));
+  animation:isdHotIn .3s ease-out}
+.isd-hot.pinned{border-color:rgba(191,165,112,.8);box-shadow:0 0 0 2px rgba(191,165,112,.22)}
+.isd-hot .badge{display:inline-block;background:#C9968F;color:#fff;border-radius:999px;padding:2px 9px;
+  font-size:11px;font-weight:700;margin-right:8px}
+.isd-hot .meta{font-size:12.5px;color:#8A655F;font-weight:700}
+.isd-hot p{margin:7px 0 8px;font-size:15px;line-height:1.7}
+.isd-hot .acts{display:flex;gap:6px;flex-wrap:wrap}
+@keyframes isdHotIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+/* 考勤快速操作 */
+.isd-att{display:flex;flex-direction:column;gap:6px}
+.isd-att-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line,#E0DAD0);
+  border-radius:10px;font-size:14px;background:var(--card,#FCFAF7)}
+.isd-att-row .nm{flex:1;font-weight:700;color:#5A7578;cursor:pointer}
+.isd-att-row .sid{font-size:12px;color:#87827A}
+.isd-att-row button{border:1px solid var(--line,#E0DAD0);background:var(--light,#F1EEE8);color:#5A7578;
+  border-radius:8px;padding:4px 9px;font:inherit;font-size:12px;cursor:pointer}
+.isd-att-row button.on{background:var(--teal,#6E878E);color:#fff;border-color:var(--teal,#6E878E)}
+.isd-att-row button.leave.on{background:#BFA570;border-color:#BFA570}
+.isd-att-row button.absent.on{background:#B47970;border-color:#B47970}
+
+/* 入仓补丁 */
+.isd-patch pre{background:#4E4C47;color:#F3EFE8;border-radius:12px;padding:12px;max-height:280px;overflow:auto;
+  font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:break-all}
+.isd-patch .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.isd-patch button{border:1px solid var(--line,#E0DAD0);background:var(--light,#F1EEE8);color:#5A7578;
+  border-radius:10px;padding:8px 14px;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
+
+/* 字号三档：A- / A / A+ 通过 --isd-fs 缩放，保持重点层级不变 */
+:root{--isd-fs:1}
+body{font-size:calc(18px * var(--isd-fs))!important;line-height:1.9}
+.hero h1{font-size:calc(42px * var(--isd-fs))!important}
+.hero p{font-size:calc(18px * var(--isd-fs))!important}
+.section-title{font-size:calc(28px * var(--isd-fs))!important}
+.ch-card h3{font-size:calc(20px * var(--isd-fs))!important}
+.ch-card p{font-size:calc(16px * var(--isd-fs))!important}
+.feature{font-size:calc(17px * var(--isd-fs))!important}
+.note{font-size:calc(16.5px * var(--isd-fs))!important}
+.cf-modal-body{font-size:calc(16px * var(--isd-fs))!important}
+
+/* ---------- 快捷入口条：门户与章节全程可见 ---------- */
+.isd-quickbar{position:sticky;top:64px;z-index:9400;background:rgba(252,250,247,.96);
+  border-bottom:1px solid var(--line,#E0DAD0);box-shadow:0 8px 18px rgba(80,76,68,.07);
+  backdrop-filter:blur(8px);font-family:inherit}
+.isd-quickbar .wrap{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 18px}
+.isd-quick-label{font-size:13px;letter-spacing:1px;font-weight:800;color:#8A6F4E;
+  background:rgba(191,165,112,.16);border-radius:999px;padding:4px 11px}
+.isd-quickbar b{font-size:14px;color:#5A7578;margin-right:4px}
+.isd-quickbar button{border:1px solid var(--line,#E0DAD0);background:var(--card,#FCFAF7);color:var(--dark,#4A4B47);
+  border-radius:999px;padding:7px 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;
+  transition:transform .15s,background .15s,border-color .15s}
+.isd-quickbar button:hover{transform:translateY(-2px);border-color:var(--teal,#6E878E);background:var(--light,#F1EEE8)}
+.isd-quickbar button.fun{border-color:rgba(201,150,143,.55);background:rgba(201,150,143,.13);color:#8A655F}
+.isd-quickbar button.fun:hover{background:rgba(201,150,143,.24)}
+.isd-quickbar span{display:inline-flex;gap:8px;flex-wrap:wrap}
+.isd-quickbar span[hidden]{display:none!important}
+.isd-quickbar em{font-style:normal;margin-left:auto;font-size:12.5px;color:#87827A;white-space:nowrap}
+
+/* ---------- 常驻 AI 助学悬浮球 ---------- */
+.isd-ai-bubble{position:fixed;left:18px;bottom:18px;z-index:9450;display:flex;align-items:center;gap:10px;
+  border:0;border-radius:999px;padding:9px 16px 9px 9px;cursor:pointer;font-family:inherit;
+  background:linear-gradient(135deg,#6E878E,#93ACA9);color:#fff;box-shadow:0 14px 30px rgba(110,135,142,.34);
+  transition:transform .18s,box-shadow .18s}
+.isd-ai-bubble:hover{transform:translateY(-3px);box-shadow:0 18px 36px rgba(110,135,142,.44)}
+.isd-ai-bubble .face{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;
+  background:rgba(255,255,255,.22);font-size:20px;animation:isdAIBlink 2.8s ease-in-out infinite}
+.isd-ai-bubble .txt{text-align:left;font-size:15px;font-weight:800;line-height:1.2}
+.isd-ai-bubble small{display:block;font-size:11px;font-weight:600;opacity:.86;margin-top:2px}
+@keyframes isdAIBlink{0%,100%{opacity:.7;transform:scale(.92)}50%{opacity:1;transform:scale(1.08)}}
+.isd-ai-hit{padding:8px 10px;margin:8px 0;border-left:3px solid rgba(110,135,142,.5);border-radius:8px;background:rgba(255,255,255,.5)}
+.isd-ai-hit a{color:#5A7578;font-weight:800;text-decoration:none}
+.isd-ai-hit a:hover{text-decoration:underline}
+.isd-code-wrap{display:block}
+.isd-code-wrap[hidden]{display:none!important}
+.isd-auth-hint{margin:12px 0 0;font-size:13.5px;line-height:1.7;color:#5A7578;
+  background:rgba(110,135,142,.10);border-left:4px solid var(--teal,#6E878E);border-radius:10px;padding:9px 13px}
+.isd-lock-note{margin:8px 0 0;font-size:13px;color:#8A655F;background:rgba(201,150,143,.12);
+  border-radius:10px;padding:8px 12px}
+.isd-lock-note[hidden]{display:none!important}
+.isd-map-col a[data-chapter]{cursor:pointer}
+
+@media (max-width:760px){
+  .isd-auth-fields{grid-template-columns:1fr}
+  .isd-roles{grid-template-columns:1fr}
+  .isd-map-stage{grid-template-columns:1fr 1fr}
+  .isd-dock{left:10px;bottom:80px}
+  .isd-panel{left:10px;bottom:142px;width:calc(100vw - 20px);max-height:56vh}
+  .isd-panel.wide{width:calc(100vw - 20px)}
+  .isd-ai-bubble{left:10px;bottom:10px;padding:7px 12px 7px 7px}
+  .isd-ai-bubble .face{width:30px;height:30px}
+  .isd-ai-bubble small{display:none}
+  .isd-quickbar{top:56px}
+  .isd-quickbar .wrap{padding:7px 10px}
+  .isd-quickbar em{display:none}
+  .isd-topbar-tools{display:none}
+}
+/* ===========================================================
+   v1.4 · 班级码 / 公告弹窗 / 作业与文件登记
+   =========================================================== */
+.isd-code-card{background:linear-gradient(135deg,rgba(110,135,142,.16),rgba(191,165,112,.16));
+  border:1px solid rgba(110,135,142,.4);border-radius:16px;padding:14px 16px;margin-bottom:12px;text-align:center}
+.isd-code-card span{display:block;font-size:13px;font-weight:700;color:#5A7578;letter-spacing:1px}
+.isd-code-card b{display:block;font-size:30px;letter-spacing:3px;color:#3F5B60;margin:8px 0 10px;
+  font-family:ui-monospace,Consolas,monospace}
+.isd-code-card.student b{font-size:25px}
+.isd-code-card small{display:block;font-size:13px;color:#7A6738}
+.isd-code-card .acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.isd-code-card button{border:0;border-radius:10px;padding:8px 15px;font:inherit;font-size:13.5px;font-weight:700;
+  background:var(--teal,#6E878E);color:#fff;cursor:pointer}
+.isd-code-card button:last-child{background:rgba(191,165,112,.28);color:#6A5427}
+
+/* 公告弹窗提醒 */
+.isd-modal{position:fixed;inset:0;z-index:10020;display:flex;align-items:center;justify-content:center;
+  padding:20px;background:rgba(62,63,59,.52);backdrop-filter:blur(5px)}
+.isd-modal[hidden]{display:none!important}
+.isd-modal-card{width:min(560px,100%);max-height:86vh;overflow:auto;background:var(--card,#FCFAF7);
+  border:1px solid var(--line,#E0DAD0);border-radius:24px;box-shadow:0 28px 72px rgba(62,58,50,.34);padding:26px 28px}
+.isd-modal-card h3{font-size:24px;color:var(--dark,#4A4B47);margin:12px 0 4px}
+.isd-modal-meta{font-size:13px;color:#87827A;margin:0 0 14px}
+.isd-modal-body{font-size:16px;line-height:1.9;color:var(--ink,#4E4C47);background:var(--light,#F1EEE8);
+  border-left:4px solid var(--gold,#BFA570);border-radius:12px;padding:14px 16px;white-space:pre-wrap}
+.isd-modal-card .isd-auth-actions{margin-top:16px}
+
+/* 公告与作业卡片 */
+.isd-card{position:relative;border:1px solid var(--line,#E0DAD0);border-radius:14px;padding:12px 14px;
+  background:var(--card,#FCFAF7);margin-bottom:10px}
+.isd-card.unread{border-color:rgba(201,150,143,.7);background:rgba(201,150,143,.08)}
+.isd-card b{display:block;font-size:16px;color:var(--dark,#4A4B47);margin-bottom:3px}
+.isd-card small{display:block;font-size:12px;color:#87827A;margin-bottom:6px}
+.isd-card p{margin:4px 0 8px;font-size:14px;line-height:1.7;color:var(--ink,#4E4C47);white-space:pre-wrap}
+.isd-card .acts{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.isd-card .acts button,.isd-card .acts input{border:1px solid var(--line,#E0DAD0);background:var(--light,#F1EEE8);
+  color:#5A7578;border-radius:9px;padding:6px 11px;font:inherit;font-size:13px;cursor:pointer}
+.isd-card .acts button:hover{border-color:var(--teal,#6E878E)}
+.isd-card .sid{font-size:12px;color:#87827A}
+.isd-tag,.isd-item .tag{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;
+  padding:2px 9px;background:rgba(110,135,142,.18);color:#5A7578}
+.isd-card .tag.hot{position:absolute;top:10px;right:12px;background:#C9968F;color:#fff}
+.isd-edit-grid{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+.isd-edit-grid input,.isd-edit-grid textarea{width:100%;border:1px solid var(--line,#E0DAD0);border-radius:10px;
+  padding:9px 11px;font:inherit;font-size:14px;background:var(--card,#FCFAF7);color:var(--ink,#4E4C47)}
+.isd-edit-grid textarea{min-height:78px;resize:vertical}
+.isd-edit-grid button{align-self:flex-end;border:0;border-radius:10px;background:var(--teal,#6E878E);
+  color:#fff;padding:9px 17px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+
+/* 作业上传 */
+.isd-upload-row{display:flex;flex-direction:column;gap:7px;margin-top:10px}
+.isd-upload-row input[type=file]{width:100%;font-size:13px;color:#5A7578;border:1px dashed rgba(110,135,142,.55);
+  border-radius:10px;padding:9px;background:rgba(110,135,142,.06);cursor:pointer}
+.isd-upload-row textarea{width:100%;min-height:54px;border:1px solid var(--line,#E0DAD0);border-radius:10px;
+  padding:8px 10px;font:inherit;font-size:13.5px;background:var(--card,#FCFAF7)}
+.isd-upload-row button{align-self:flex-end;border:0;border-radius:10px;background:var(--teal,#6E878E);
+  color:#fff;padding:8px 15px;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
+.isd-sub-done{margin-top:9px;padding:8px 12px;border-radius:10px;background:rgba(126,154,128,.16);
+  border:1px solid rgba(126,154,128,.4);font-size:13.5px;color:#4D6B50;line-height:1.7}
+.isd-file-row{display:flex;align-items:center;gap:8px;padding:6px 9px;border:1px solid var(--line,#E0DAD0);
+  border-radius:9px;margin-top:5px;font-size:13px;background:var(--light,#F1EEE8);flex-wrap:wrap}
+.isd-file-row .fname{flex:1;min-width:120px;word-break:break-all;color:var(--dark,#4A4B47);font-weight:600}
+.isd-file-row button{border:1px solid rgba(110,135,142,.45);background:var(--card,#FCFAF7);color:#5A7578;
+  border-radius:7px;padding:3px 9px;font:inherit;font-size:12px;cursor:pointer}
+
+/* 身份核验反馈：提示层必须高于身份遮罩(.isd-auth 9990)与公告弹窗(.isd-modal 10020) */
+.cf-toast{z-index:10030!important;font-size:15px;padding:12px 22px;max-width:min(92vw,560px);text-align:center;line-height:1.5}
+.isd-auth-error{margin:0 0 12px;padding:12px 15px;border-radius:12px;background:#FBECE7;
+  border:1px solid #E0A294;color:#8B3A2B;font-size:15px;font-weight:700;line-height:1.55;
+  box-shadow:0 6px 18px rgba(139,58,43,.12)}
+.isd-auth-error[hidden]{display:none}
+
+/* v1.5 教师班级管理：出勤统计 / 名单导入 / 动态签到密码 / 学生签到弹窗 */
+.isd-stat-row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.isd-stat-row span{flex:1;min-width:92px;text-align:center;padding:9px 10px;border-radius:12px;
+  background:rgba(110,135,142,.1);border:1px solid rgba(110,135,142,.24);font-size:14px;color:#5A7578}
+.isd-stat-row b{font-size:18px;color:#3F5B60;margin-left:4px}
+.isd-sign-card{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  padding:14px 16px;margin:12px 0;border-radius:14px;background:rgba(191,165,112,.14);
+  border:1px solid rgba(191,165,112,.45)}
+.isd-sign-card.idle{background:rgba(110,135,142,.08);border-color:rgba(110,135,142,.3)}
+.isd-sign-card span{display:block;font-size:13px;font-weight:700;color:#7A6738;letter-spacing:.5px}
+.isd-sign-card small{display:block;font-size:13px;color:#6E6A63;margin-top:4px;line-height:1.6}
+.isd-sign-code{display:inline-block;font-size:32px;letter-spacing:6px;color:#8B5E3C;margin:4px 0;
+  font-family:ui-monospace,Consolas,monospace}
+.isd-sign-card .acts,.isd-roster-import .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.isd-sign-card button,.isd-roster-import .acts button,.isd-file-btn{border:0;border-radius:10px;padding:9px 15px;
+  font:inherit;font-size:14px;font-weight:700;cursor:pointer;background:var(--teal,#6E878E);color:#fff}
+.isd-sign-card button.ghost,.isd-roster-import .acts button.ghost{background:rgba(110,135,142,.16);color:#5A7578}
+.isd-roster-import{padding:14px 16px;margin:12px 0;border-radius:14px;background:rgba(110,135,142,.07);
+  border:1px dashed rgba(110,135,142,.45)}
+.isd-roster-import b{font-size:15px;color:#3F5B60}
+.isd-roster-import p{font-size:13px;color:#7A756D;margin:6px 0 10px;line-height:1.65}
+.isd-roster-import textarea{width:100%;min-height:88px;border:1px solid var(--line,#E0DAD0);border-radius:10px;
+  padding:9px 11px;font:inherit;font-size:14px;background:var(--card,#FCFAF7);resize:vertical}
+.isd-roster-import .acts{margin-top:9px}
+.isd-file-btn{display:inline-flex;align-items:center;background:rgba(191,165,112,.28);color:#6A5427;position:relative}
+.isd-file-btn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.isd-att-row .tag.ok{background:rgba(126,154,128,.2);color:#46684A;border-color:rgba(126,154,128,.45)}
+.isd-att-row .tag.warn{background:rgba(191,165,112,.2);color:#7A6738;border-color:rgba(191,165,112,.45)}
+.isd-att-row .tag.muted{background:rgba(110,135,142,.14);color:#6E878E;border-color:rgba(110,135,142,.3)}
+.isd-modal-body label{display:block;font-size:14px;font-weight:700;color:#5A7578;margin-bottom:10px}
+.isd-modal-body input{width:100%;font:inherit;font-size:24px;letter-spacing:6px;text-align:center;
+  border:1px solid rgba(110,135,142,.45);border-radius:12px;padding:10px;background:#fff;color:#3F5B60}
+.isd-sign-error{margin-top:10px;padding:10px 13px;border-radius:10px;background:#FBECE7;
+  border:1px solid #E0A294;color:#8B3A2B;font-size:14px;font-weight:700}
+.isd-sign-error[hidden]{display:none}
+
+/* ---------- v1.6 署名弹幕 / 活跃度 / 现场发题 / 上课下课 ---------- */
+.isd-act-table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px;background:var(--card,#FCFAF7);
+  border:1px solid var(--line,#E0DAD0);border-radius:12px;overflow:hidden}
+.isd-act-table th,.isd-act-table td{padding:9px 10px;text-align:center;border-bottom:1px solid rgba(110,135,142,.14)}
+.isd-act-table th{background:rgba(143,175,166,.16);color:#3F5B60;font-size:13px;font-weight:700}
+.isd-act-table td small{display:block;font-size:11px;color:#8B857C;font-weight:400}
+.isd-act-table .isd-score{color:#8B5E3C;font-size:17px}
+.isd-act-table.compact td,.isd-act-table.compact th{padding:7px 8px;font-size:13px}
+.isd-dm-log{max-height:460px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.isd-dm-row{display:flex;align-items:center;gap:10px;padding:10px 13px;border-radius:11px;
+  background:var(--card,#FCFAF7);border:1px solid var(--line,#E0DAD0);font-size:14px}
+.isd-dm-row .dot{width:10px;height:10px;border-radius:50%;flex:0 0 10px}
+.isd-dm-row .meta{font-weight:700;color:#3F5B60;white-space:nowrap}
+.isd-dm-row .txt{flex:1;color:#4A4741;word-break:break-word}
+.isd-dm-row .time{font-size:12px;color:#8B857C;white-space:nowrap}
+.isd-opt-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.isd-ans-line{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700;color:#5A7578}
+.isd-ans-line select{border:1px solid var(--line,#E0DAD0);border-radius:9px;padding:7px 10px;
+  font:inherit;font-size:14px;background:#fff;color:#3F5B60}
+.isd-sub-title{margin:18px 0 8px;font-size:15px;color:#3F5B60}
+.isd-task-now{padding:14px 16px;border-radius:13px;background:rgba(191,165,112,.12);
+  border:1px solid rgba(191,165,112,.4)}
+.isd-task-now b{display:block;font-size:16px;color:#3F4A4E;margin:7px 0 4px}
+.isd-task-now small{display:block;font-size:13px;color:#6E6A63;line-height:1.6}
+.isd-task-now .acts{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+.isd-task-stem{font-size:17px;font-weight:700;color:#3F4A4E;line-height:1.6;margin-bottom:14px}
+.isd-task-choices{display:grid;gap:9px}
+.isd-task-opt{border:1px solid rgba(110,135,142,.45);border-radius:12px;padding:12px 15px;text-align:left;
+  font:inherit;font-size:16px;font-weight:600;cursor:pointer;background:#FCFAF7;color:#3F5B60}
+.isd-task-opt:hover{background:rgba(143,175,166,.18);border-color:#6E878E}
+.isd-task-short label{display:block;margin-bottom:12px;font-size:14px}
+.isd-task-short textarea{width:100%;min-height:110px;border:1px solid var(--line,#E0DAD0);border-radius:10px;
+  padding:10px 12px;font:inherit;font-size:15px;background:#fff;color:#3F4A4E;resize:vertical;margin-top:6px}
+.isd-task-short input[type=file]{width:100%;text-align:left;letter-spacing:0;font-size:14px;padding:8px;margin-top:6px;
+  border:1px dashed rgba(110,135,142,.5);border-radius:10px;background:#fff}
+.isd-task-short .acts{display:flex;gap:8px;flex-wrap:wrap}
+.isd-lesson-banner{padding:10px 16px;background:#3F5B60;color:#F6F2EA;font-size:15px;font-weight:700;
+  text-align:center;letter-spacing:.5px;position:sticky;top:0;z-index:9600}
+.isd-lesson-banner[hidden]{display:none}
+.isd-modal-card.wide{max-width:640px}
+/* ---------- v1.7 双来源题库 / 限时作答 ---------- */
+.isd-quiz-src{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.isd-quiz-src span{font-size:13px;color:#7A756D;font-weight:700}
+.isd-quiz-src button{border:1px solid rgba(110,135,142,.4);border-radius:9px;padding:6px 11px;
+  font:inherit;font-size:13px;background:#FCFAF7;color:#5A7578;cursor:pointer}
+.isd-quiz-src button.on{background:#6E878E;color:#fff;border-color:#6E878E;font-weight:700}
+.isd-quiz-meta{display:inline-block;margin-bottom:8px;padding:4px 10px;border-radius:8px;
+  background:rgba(143,175,166,.16);color:#4A666B;font-size:12px;font-weight:700}
+.isd-limit-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;margin:10px 0;
+  border-radius:12px;background:rgba(191,165,112,.12);border:1px solid rgba(191,165,112,.4)}
+.isd-limit-bar b{font-size:14px;color:#6A5427}
+.isd-limit-bar input{width:94px;border:1px solid rgba(110,135,142,.45);border-radius:9px;padding:7px 10px;
+  font:inherit;font-size:16px;font-weight:700;background:#fff;color:#3F5B60}
+.isd-limit-bar select{border:1px solid rgba(110,135,142,.45);border-radius:9px;padding:7px 10px;
+  font:inherit;font-size:14px;background:#fff;color:#3F5B60}
+.isd-limit-bar small{font-size:12px;color:#7A756D}
+.isd-bank-filter{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.isd-bank-filter select{border:1px solid var(--line,#E0DAD0);border-radius:9px;padding:7px 10px;
+  font:inherit;font-size:13px;background:#fff;color:#3F5B60}
+.isd-bank-filter button{padding:7px 11px;font-size:13px}
+.isd-bank-pick{max-height:360px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin:8px 0 14px}
+.isd-bank-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 13px;
+  border-radius:11px;background:var(--card,#FCFAF7);border:1px solid var(--line,#E0DAD0);font-size:14px}
+.isd-bank-row b{display:block;color:#3F4A4E;line-height:1.5;margin:5px 0 3px}
+.isd-bank-row small{display:block;font-size:12px;color:#7A756D;line-height:1.55}
+.isd-bank-row .tag{margin-right:5px;font-size:11px}
+.isd-bank-row button{flex:0 0 auto;border:0;border-radius:9px;padding:8px 12px;font:inherit;font-size:13px;
+  font-weight:700;cursor:pointer;background:#6E878E;color:#fff}
+.isd-bank-row button.ghost{background:rgba(110,135,142,.16);color:#5A7578}
+.isd-bank-sum{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 14px;border-radius:11px;
+  background:rgba(143,175,166,.15);font-size:14px;color:#3F5B60}
+.isd-bank-sum b{font-size:18px;color:#8B5E3C}
+.isd-bank-sum button{margin-left:auto;border:0;border-radius:9px;padding:8px 13px;font:inherit;font-size:13px;
+  font-weight:700;cursor:pointer;background:#6E878E;color:#fff}
+.isd-bank-tpl{font-family:ui-monospace,Consolas,monospace;font-size:12px;line-height:1.7;white-space:pre-wrap;
+  word-break:break-all;padding:9px 11px;border-radius:9px;background:#F4F0E8;color:#5A5750;margin:6px 0 10px}
+.isd-task-countdown{padding:9px 14px;border-radius:10px;background:rgba(191,165,112,.18);
+  color:#6A5427;font-size:14px;font-weight:700;margin-bottom:12px;text-align:center}
+.isd-task-countdown b{font-size:24px;font-family:ui-monospace,Consolas,monospace;letter-spacing:2px;color:#8B5E3C}
+.isd-count-line{margin-top:8px;font-size:13px;color:#6E6A63}
+.isd-count-line b{color:#8B5E3C;font-size:15px}
+@media print{.isd-auth,.isd-modal,.isd-dock,.isd-panel,.isd-chip,.isd-font,.cf-toast,.isd-lesson-banner{display:none!important}}
